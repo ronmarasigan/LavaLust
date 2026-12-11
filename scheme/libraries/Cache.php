@@ -170,16 +170,21 @@ class Cache
         $this->_lava = lava_instance();
         $this->_config = get_config();
 
-        $this->_path = rtrim($this->_config['cache_dir'], DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        // Use sys_get_temp_dir() or a relative path as a fallback when empty
+        $cache_dir = !empty($this->_config['cache_dir']) 
+            ? $this->_config['cache_dir'] 
+            : sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'lava_cache';
+
+        $this->_path = rtrim($cache_dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         $this->_default_expires = $this->_config['cache_default_expires'] ?? 0;
         $this->_driver = $this->_config['cache_driver'] ?? 'php';
-		$this->_lock_timeout = $this->_config['cache_lock_timeout'] ?? '5';
-		$this->_lock_sleep = $this->_config['cache_lock_sleep'] ?? '100000';
+        $this->_lock_timeout = $this->_config['cache_lock_timeout'] ?? '5';
+        $this->_lock_sleep = $this->_config['cache_lock_sleep'] ?? '100000';
 
         $this->_reset();
 
-        if (!is_dir($this->_path)) {
-            mkdir($this->_path, 0777, true);
+        if (!is_dir($this->_path) && !@mkdir($this->_path, 0775, true) && !is_dir($this->_path)) {
+            throw new \RuntimeException(sprintf('Cache directory "%s" was not created', $this->_path));
         }
     }
     
@@ -567,7 +572,7 @@ class Cache
         $filepath = $this->_path . $this->_filename . '.cache';
 
         file_put_contents($filepath, $this->_encode($payload));
-        chmod($filepath, 0666);
+        chmod($filepath, 0664);
 
         $this->_memory_set($this->_filename, $this->_contents);
 

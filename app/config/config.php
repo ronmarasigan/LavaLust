@@ -96,6 +96,9 @@ $config['base_url'] 				= '';
 |--------------------------------------------------------------------------
 |
 | Enable Static Proxies / Facades
+| Static proxies are a way to access classes without having to instantiate
+| them. This can be useful for classes that are used frequently, 
+| such as the database class or the session class.
 |
 */
 $config['proxy_enabled']           = FALSE;
@@ -246,7 +249,7 @@ $config['lock_duration_invalid']   = 900;
 $config['max_session_creations']   = 10;
 $config['creation_window']         = 60;
 $config['lock_duration_creation']  = 120;
-$config['security_file']           = ROOT_DIR . 'runtime/session/session_security.json';
+$config['security_file']           = '';
 $config['sess_inactivity_timeout'] = 1800;
 $config['session_hmac_secret']     = getenv('APP_KEY') ?: '';
 
@@ -281,7 +284,7 @@ $config['cookie_samesite']         = 'Strict';
 |--------------------------------------------------------------------------
 */
 $config['cache_driver']            = 'php';
-$config['cache_dir']               = ROOT_DIR . 'runtime/cache/';
+$config['cache_dir']               = '';
 $config['cache_default_expires']   = 0;
 $config['lock_lock_timeout']       = 5;
 $config['lock_lock_sleep']         = 100000;

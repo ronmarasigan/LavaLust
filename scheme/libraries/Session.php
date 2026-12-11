@@ -105,8 +105,8 @@ class Session {
 		$this->match_ip               = (bool)($this->config['sess_match_ip'] ?? false);
 		$this->match_fingerprint      = (bool)($this->config['sess_match_fingerprint'] ?? true);
 
-		$this->security_file = $this->config['security_file']
-			?? (ROOT_DIR . 'runtime/session/session_security.json');
+		$this->security_file = ! empty($this->config['security_file'])
+			? $this->config['security_file'] : ROOT_DIR . 'runtime/session/session_security.json';
 		$this->_security_init();
 
 		// HMAC secret
@@ -122,12 +122,6 @@ class Session {
 			throw new Exception('session_hmac_secret must be at least 32 characters in production.');
 		}
 		$this->hmac_secret = $secret;
-
-		// PHP2Shell / CVE-2026-115560 hygiene: this can only be turned off in
-		// php.ini / .user.ini / pool config (PHP_INI_PERDIR), not at runtime.
-		if (filter_var(ini_get('session.upload_progress.enabled'), FILTER_VALIDATE_BOOLEAN)) {
-			error_log('[Session Security] session.upload_progress.enabled is ON. Set session.upload_progress.enabled=0 in php.ini (see PHP advisories for CVE-2026-109619 / CVE-2026-115560).');
-		}
 
 		// Cookie name
 		$prefix = $this->config['cookie_prefix'] ?? '';
@@ -597,9 +591,15 @@ class Session {
 	 */
 	private function _start_fresh_session($fingerprint)
 	{
+		if (session_status() === PHP_SESSION_ACTIVE) {
+			session_write_close();
+		}
+
 		session_id(session_create_id());
 		session_start();
+
 		$_SESSION = [];
+
 		$this->_init_session_markers($fingerprint);
 		$_SESSION['ip_address'] = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
 	}

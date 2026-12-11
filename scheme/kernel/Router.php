@@ -79,8 +79,9 @@ class Router
     public function sanitize_url($url)
     {
         $url = rtrim($url, '/');
-        $url = filter_var($url, FILTER_SANITIZE_URL);
-
+        // Remove null bytes and normalize
+        $url = str_replace("\0", '', $url);
+        $url = preg_replace('#/+#', '/', $url); // collapse multiple slashes
         return $url;
     }
 
@@ -330,14 +331,15 @@ class Router
     {
         $controller = trim(str_replace('\\', '/', $controller), '/');
 
-        if (strpos($controller, '..') !== false) {
+        // Block path traversal attempts
+        if (strpos($controller, '..') !== false || strpos($controller, "\0") !== false) {
             throw new RuntimeException("Invalid controller path: {$controller}");
         }
 
-        $parts   = explode('/', $controller);
-        $class   = ucfirst(array_pop($parts));
-        $subdir  = implode('/', $parts);
-        $base    = rtrim(APP_DIR, '/\\') . '/controllers/';
+        $parts  = explode('/', $controller);
+        $class  = ucfirst(array_pop($parts));
+        $subdir = implode('/', $parts);
+        $base   = rtrim(APP_DIR, '/\\') . '/controllers/';
 
         $candidates = [
             $base . ($subdir ? "{$subdir}/" : '') . "{$class}.php",
@@ -349,6 +351,14 @@ class Router
 
         foreach ($candidates as $path) {
             if (file_exists($path)) {
+                // Final safety check: make sure the resolved path is still inside controllers/
+                $real = realpath($path);
+                $base_real = realpath($base);
+
+                if ($real === false || $base_real === false || strpos($real, $base_real) !== 0) {
+                    throw new RuntimeException("Invalid controller path: {$controller}");
+                }
+
                 return [$path, $class];
             }
         }
@@ -515,13 +525,19 @@ class Router
         $last_route = end($this->routes);
 
         if ($last_route) {
-            if(is_array($param)) {
-                foreach($param as $key => $val) {
+            if (is_array($param)) {
+                foreach ($param as $key => $val) {
+                    // Basic protection against catastrophic backtracking
+                    if (preg_match('/(\.\*){2,}|\(\?R\)|\(\?P/', $val)) {
+                        throw new RuntimeException("Unsafe route constraint detected.");
+                    }
                     $last_route['constraints'][$key] = $val;
                 }
             } else {
+                if (preg_match('/(\.\*){2,}|\(\?R\)|\(\?P/', $pattern)) {
+                    throw new RuntimeException("Unsafe route constraint detected.");
+                }
                 $last_route['constraints'][$param] = $pattern;
-                
             }
             $this->routes[key($this->routes)] = $last_route;
         }

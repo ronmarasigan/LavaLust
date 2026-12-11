@@ -852,11 +852,15 @@ class Request
      */
     public function is_secure()
     {
-        return (
-            (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ||
+        // Prefer real server variables first
+        if ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ||
             (!empty($_SERVER['REQUEST_SCHEME']) && $_SERVER['REQUEST_SCHEME'] === 'https') ||
-            (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
-        );
+            (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] == 443))
+        {
+            return TRUE;
+        }
+
+        return FALSE;
     }
 
     // ---------------------------------------------------------------
@@ -988,13 +992,21 @@ class Request
      * @param  boolean $trust_proxy  Set to TRUE if behind a trusted proxy
      * @return string
      */
-    public function ip_address($trust_proxy = FALSE)
+    public function ip_address($trust_proxy = FALSE, $trusted_proxies = array())
     {
         if ($trust_proxy === TRUE)
         {
-            $trusted_headers = array('HTTP_X_FORWARDED_FOR', 'HTTP_CLIENT_IP', 'HTTP_X_REAL_IP');
+            // Only trust proxy headers if the remote address is in the trusted list
+            $remote = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
 
-            foreach ($trusted_headers as $header)
+            if (empty($trusted_proxies) || ! in_array($remote, $trusted_proxies, TRUE))
+            {
+                return $remote; // do not trust headers
+            }
+
+            $headers = array('HTTP_X_FORWARDED_FOR', 'HTTP_CLIENT_IP', 'HTTP_X_REAL_IP');
+
+            foreach ($headers as $header)
             {
                 if (isset($_SERVER[$header]))
                 {

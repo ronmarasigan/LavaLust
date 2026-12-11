@@ -335,6 +335,10 @@ class Upload
             $this->upload_errors[] = 'Invalid uploaded file extension.';
         }
 
+        if (!is_uploaded_file($file['tmp_name'])) {
+            $this->upload_errors[] = 'Invalid upload source.';
+        }
+
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $this->mime = finfo_file($finfo, $file['tmp_name']);
         finfo_close($finfo);

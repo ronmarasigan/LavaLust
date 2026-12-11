@@ -144,44 +144,46 @@ class Security
 	 */
 	public function csrf_validate()
 	{
-		// If it's not a POST request we will just ignore it
 		if (strtoupper($_SERVER['REQUEST_METHOD']) !== 'POST')
 		{
 			return $this->csrf_set_cookie();
 		}
 
-		$uri = filter_var(ltrim($_SERVER['REQUEST_URI'], '/'), FILTER_SANITIZE_URL) ?? '';
+		$uri = filter_var(ltrim($_SERVER['REQUEST_URI'] ?? '', '/'), FILTER_SANITIZE_URL);
 
-		if(count(config_item('csrf_exclude_uris')) > 0)
+		// Skip validation for excluded URIs
+		$excludes = config_item('csrf_exclude_uris') ?: [];
+		foreach ($excludes as $excluded)
 		{
-			foreach(config_item('csrf_exclude_uris') as $excluded)
+			if (preg_match('#^' . $excluded . '$#i', $uri))
 			{
-				if (! preg_match('#^'.$excluded.'$#i',  $uri))
-				{
-					$is_valid = isset($_POST[$this->_csrf_token_name], $_COOKIE[$this->_csrf_cookie_name])
-					&& is_string($_POST[$this->_csrf_token_name]) && is_string($_COOKIE[$this->_csrf_cookie_name])
-					&& hash_equals($_POST[$this->_csrf_token_name], $_COOKIE[$this->_csrf_cookie_name]);
-
-					unset($_POST[$this->_csrf_token_name]);
-
-					if (config_item('csrf_regenerate'))
-					{
-						unset($_COOKIE[$this->_csrf_cookie_name]);
-						$this->_csrf_hash = NULL;
-					}
-
-					$this->_csrf_set_hash();
-					$this->csrf_set_cookie();
-
-					if ($is_valid === FALSE)
-					{
-						show_error('403 Forbidden Error', 'The action you have requested is not allowed.', 'error_general', 403);
-					}
-
-					return $this;
-				}
+				return $this->csrf_set_cookie();
 			}
 		}
+
+		// Validate token
+		$is_valid = isset($_POST[$this->_csrf_token_name], $_COOKIE[$this->_csrf_cookie_name])
+			&& is_string($_POST[$this->_csrf_token_name])
+			&& is_string($_COOKIE[$this->_csrf_cookie_name])
+			&& hash_equals($_POST[$this->_csrf_token_name], $_COOKIE[$this->_csrf_cookie_name]);
+
+		unset($_POST[$this->_csrf_token_name]);
+
+		if (config_item('csrf_regenerate'))
+		{
+			unset($_COOKIE[$this->_csrf_cookie_name]);
+			$this->_csrf_hash = NULL;
+		}
+
+		$this->_csrf_set_hash();
+		$this->csrf_set_cookie();
+
+		if ($is_valid === FALSE)
+		{
+			show_error('403 Forbidden Error', 'The action you have requested is not allowed.', 'error_general', 403);
+		}
+
+		return $this;
 	}
 
 	/**

@@ -89,6 +89,9 @@ class Registry
      */
     protected function set($key, $object)
     {
+        if (!is_string($key) || $key === '') {
+            return;
+        }
         $this->_classes[$key] = $object;
     }
 

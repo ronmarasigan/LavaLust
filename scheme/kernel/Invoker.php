@@ -77,6 +77,23 @@ class Invoker {
 	 * @var mixed
 	 */
 	private $class;
+
+	/**
+	 * Assert Safe Path
+	 *
+	 * @param string $path
+	 * @return void
+	 */
+	private function assert_safePath($path)
+	{
+		if (strpos($path, "\0") !== false
+			|| strpos($path, '..') !== false
+			|| $path[0] === '/' || $path[0] === '\\')
+		{
+			throw new RuntimeException("Invalid path: {$path}");
+		}
+	}
+
 	/**
 	 * Load Controller
 	 *
@@ -87,6 +104,7 @@ class Invoker {
 	 */
 	public function controller($class, $method = 'index', $params = [])
 	{
+		$this->assert_safePath($class);
 		$parts  = explode('/', trim($class, '/'));
 		$ctrl   = ucfirst(array_pop($parts));
 		$subdir = implode('/', $parts);
@@ -155,6 +173,7 @@ class Invoker {
 			}
 			return;
 		}
+		$this->assert_safePath($class);
 
 		$parts       = explode('/', trim($class, '/'));
 		$this->class = array_pop($parts);
@@ -227,9 +246,7 @@ class Invoker {
 
 		$view_file = str_replace('\\', '/', trim($view_file, '/'));
 
-		if (strpos($view_file, '..') !== false) {
-			throw new RuntimeException("Invalid view path: {$view_file}");
-		}
+		$this->assert_safePath($view_file);
 
 		$parts     = explode('/', $view_file);
 		$file      = array_pop($parts);

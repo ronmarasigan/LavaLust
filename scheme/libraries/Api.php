@@ -237,6 +237,9 @@ class Api
             if ($raw === '') return [];
 
             $input = json_decode($raw, true, 32);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                $this->respond_error('Invalid JSON body', 400);
+            }
             if (!is_array($input)) {
                 $this->respond_error('Invalid JSON body', 400);
             }
@@ -432,7 +435,7 @@ class Api
     {
         $pad = strlen($data) % 4;
         if ($pad) $data .= str_repeat('=', 4 - $pad);
-        return base64_decode(strtr($data, '-_', '+/'));
+        return base64_decode(strtr($data, '-_', '+/'), true);
     }
 
     // --------------------------
@@ -753,6 +756,11 @@ class Api
      */
     public function require_basic_auth($valid_user, $valid_pass)
     {
+        $this->rate_limit(
+            'basic_auth:' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'),
+            10,
+            300
+        );
         if (!$this->check_basic_auth($valid_user, $valid_pass)) {
             header('WWW-Authenticate: Basic realm="API"');
             $this->respond_error('Unauthorized', 401);

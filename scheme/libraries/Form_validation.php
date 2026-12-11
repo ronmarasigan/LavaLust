@@ -379,10 +379,12 @@ class Form_validation {
      */
     public function matches($field, $custom_error = '')
     {
-        if($this->value !== $this->post_arrays[$field])
-        {
+        $other = $this->post_arrays[$field] ?? null;
+
+        if ($this->value !== $other) {
             $this->set_error_message($custom_error, self::$err_matches, $this->name);
         }
+
         return $this;
     }
 

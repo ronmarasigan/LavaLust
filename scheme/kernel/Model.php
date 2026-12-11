@@ -80,6 +80,8 @@ defined('PREVENT_DIRECT_ACCESS') OR exit('No direct script access allowed');
  * @method static void         transaction()
  * @method static void         commit()
  * @method static void         rollback()
+ * @method static \Generator   lazy(int $chunk_size = 1000, array $conditions = [], bool $with_deleted = false)
+ * @method static \Generator   lazy_by_id(int $chunk_size = 1000, ?string $column = null, array $conditions = [], bool $with_deleted = false)
 */
 class Model {  
     /**
@@ -493,6 +495,123 @@ class Model {
 
         $this->with = []; // reset after use
         return $records;
+    }
+
+    /**
+     * Lazily iterate over records using offset-based chunking.
+     * Only one chunk is loaded in memory at a time.
+     *
+     * @param int   $chunk_size
+     * @param array $conditions
+     * @param bool  $with_deleted
+     * @return \Generator
+     */
+    public function _lazy($chunk_size = 1000, $conditions = [], $with_deleted = false)
+    {
+        $chunk_size = (int) $chunk_size;
+        if ($chunk_size < 1) {
+            throw new InvalidArgumentException('Chunk size must be at least 1.');
+        }
+
+        // capture eager-load relations set via with()
+        $with = $this->with;
+        $this->with = [];
+        $offset = 0;
+
+        do {
+            // rebuild the query each chunk so other queries made
+            // inside the loop do not interfere
+            $this->db->table($this->table);
+            $this->apply_soft_delete($with_deleted);
+            if (!empty($conditions)) {
+                $this->db->where($conditions);
+            }
+
+            $records = $this->db
+                ->order_by($this->primary_key, 'ASC')
+                ->limit($chunk_size, $offset)
+                ->get_all() ?: [];
+
+            $count = count($records);
+            if ($count === 0) {
+                break;
+            }
+
+            if (!empty($with)) {
+                $this->with = $with;
+                $this->load_relations($records);
+                $this->with = [];
+            }
+
+            foreach ($records as $record) {
+                yield $record;
+            }
+
+            $offset += $chunk_size;
+        } while ($count === $chunk_size);
+    }
+
+    /**
+     * Lazily iterate over records using keyset (ID-based).
+     * Safe when updating/deleting rows while iterating, and faster than offset on large tables.
+     *
+     * @param int         $chunk_size
+     * @param string|null $column  Column to chunk by (defaults to primary key). Must be unique and sequential.
+     * @param array       $conditions
+     * @param bool        $with_deleted
+     * @return \Generator
+     */
+    public function _lazy_by_id($chunk_size = 1000, $column = null, $conditions = [], $with_deleted = false)
+    {
+        $chunk_size = (int) $chunk_size;
+        if ($chunk_size < 1) {
+            throw new InvalidArgumentException('Chunk size must be at least 1.');
+        }
+
+        $column = $column ?: $this->primary_key;
+        if (!is_string($column) || !preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $column)) {
+            throw new InvalidArgumentException('Invalid column name.');
+        }
+
+        $with = $this->with;
+        $this->with = [];
+        $last_id = null;
+
+        do {
+            $this->db->table($this->table);
+            $this->apply_soft_delete($with_deleted);
+            if (!empty($conditions)) {
+                $this->db->where($conditions);
+            }
+            if ($last_id !== null) {
+                $this->db->where($column, '>', $last_id);
+            }
+
+            $records = $this->db
+                ->order_by($column, 'ASC')
+                ->limit($chunk_size)
+                ->get_all() ?: [];
+
+            $count = count($records);
+            if ($count === 0) {
+                break;
+            }
+
+            if (!isset($records[$count - 1][$column])) {
+                throw new RuntimeException("Column '{$column}' was not found in the result set.");
+            }
+            $last_id = $records[$count - 1][$column];
+
+            if (!empty($with)) {
+                $this->with = $with;
+                $this->load_relations($records);
+                $this->with = [];
+            }
+
+            foreach ($records as $record) {
+                yield $record;
+            }
+        } while ($count === $chunk_size);
     }
 
     /**

@@ -55,11 +55,16 @@ class Encryption {
      */
     private $method;
 
-    public function __construct($method = 'aes-128-cbc') {
+    public function __construct($method = 'aes-256-gcm') {
         if (empty(config_item('encryption_key'))) {
             throw new RuntimeException('Encryption key is empty. Please provide the key in your config.php file.');
         }
         $this->encryption_key = config_item('encryption_key');
+        if (strlen($this->encryption_key) < 32) {
+            throw new RuntimeException(
+                'Encryption key must be at least 32 characters.'
+            );
+        }
 
         // Validate the provided encryption method
         if (!in_array(strtolower($method), openssl_get_cipher_methods())) {
@@ -78,7 +83,7 @@ class Encryption {
     public function encrypt($input)
     {
         $iv_size = openssl_cipher_iv_length($this->method);
-        $iv = openssl_random_pseudo_bytes($iv_size); // Generate a random IV
+        $iv = random_bytes($iv_size);
 
         if (stripos($this->method, 'gcm') !== false) {
             // GCM mode requires an authentication tag
@@ -101,7 +106,11 @@ class Encryption {
      */
     public function decrypt($input)
     {
-        $data = base64_decode($input);
+        $data = base64_decode($input, true);
+
+        if ($data === false) {
+            return false;
+        }
         $iv_size = openssl_cipher_iv_length($this->method);
         $iv = substr($data, 0, $iv_size);
         $encrypted_data = substr($data, $iv_size);

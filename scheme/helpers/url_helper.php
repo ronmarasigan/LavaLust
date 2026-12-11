@@ -101,25 +101,45 @@ if ( ! function_exists('site_url'))
 
 if ( ! function_exists('redirect'))
 {
-	/**
-	 * Handle redirection function using header()
-	 *
-	 * @param string $uri
-	 * @param boolean $permanent
-	 * @return string
-	 */
-	function redirect($uri = '', $permanent = false, $exit = true)
-	{
-		if ( ! preg_match('#^(\w+:)?//#i', $uri))
-		{
-			$uri = site_url($uri);
-		}
-		if (headers_sent() === false)
-		{
-			header('Location: ' . $uri, true, ($permanent === true) ? 301 : 302);
-		}
-		($exit === true) ?? exit();
-	}
+    /**
+     * Redirect using header(), with a meta/JS fallback and open-redirect guard.
+     *
+     * @param string  $uri
+     * @param boolean $permanent
+     * @param boolean $exit
+     * @return void
+     */
+    function redirect($uri = '', $permanent = false, $exit = true)
+    {
+        $uri = is_string($uri) ? trim($uri) : '';
+        $uri = str_replace(array("\r", "\n", "\0"), '', $uri);
+
+        if ( ! preg_match('#^https?://#i', $uri))
+        {
+            $uri = ltrim($uri, '/');
+            $uri = site_url($uri);
+        }
+
+        $uri = str_replace(array("\r", "\n", "\0"), '', $uri);
+
+        if ( ! headers_sent())
+        {
+            header('Location: ' . $uri, true, $permanent ? 301 : 302);
+            header('X-Redirect-By: PHP');
+        }
+        else
+        {
+            $safe = htmlspecialchars($uri, ENT_QUOTES, 'UTF-8');
+            echo '<meta http-equiv="refresh" content="0;url=' . $safe . '">';
+            echo '<script>window.location.replace(' . json_encode($uri) . ');</script>';
+            echo '<noscript><a href="' . $safe . '">Continue</a></noscript>';
+        }
+
+        if ($exit)
+        {
+            exit;
+        }
+    }
 }
 
 if ( ! function_exists('load_js'))

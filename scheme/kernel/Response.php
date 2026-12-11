@@ -257,12 +257,12 @@ class Response
         {
             foreach ($name as $key => $val)
             {
-                $this->headers[$key] = $val;
+                $this->headers[$this->sanitize_header($key)] = $this->sanitize_header($val);
             }
         }
         else
         {
-            $this->headers[$name] = $value;
+            $this->headers[$this->sanitize_header($name)] = $this->sanitize_header($value);
         }
 
         return $this;
@@ -825,6 +825,13 @@ class Response
      */
     public function download($filepath, $filename = NULL, $headers = array())
     {
+        $filepath = realpath($filepath);
+
+        if ($filepath === FALSE || ! is_file($filepath))
+        {
+            $this->set_status_code(404)->set_content('File not found')->send();
+            return;
+        }
         if ( ! file_exists($filepath))
         {
             $this->set_status_code(404)->set_content('File not found')->send();
@@ -832,6 +839,7 @@ class Response
         }
 
         $filename = $filename ?: basename($filepath);
+        $filename = str_replace(array('"', "\r", "\n", "\0"), '', $filename);
         $filesize = filesize($filepath);
 
         $this->set_status_code(200);
@@ -869,6 +877,13 @@ class Response
      */
     public function inline($filepath, $filename = NULL)
     {
+        $filepath = realpath($filepath);
+
+        if ($filepath === FALSE || ! is_file($filepath))
+        {
+            $this->set_status_code(404)->set_content('File not found')->send();
+            return;
+        }
         if ( ! file_exists($filepath))
         {
             $this->set_status_code(404)->set_content('File not found')->send();
@@ -876,6 +891,7 @@ class Response
         }
 
         $filename = $filename ?: basename($filepath);
+        $filename = str_replace(array('"', "\r", "\n", "\0"), '', $filename);
 
         $this->set_status_code(200);
         $this->add_header('Content-Type', mime_content_type($filepath));
@@ -962,6 +978,9 @@ class Response
             $status_code = 302;
         }
 
+        // Prevent header injection + basic open-redirect protection
+        $url = $this->sanitize_header($url);
+
         $this->set_status_code($status_code);
         $this->add_header('Location', $url);
         $this->send();
@@ -1036,6 +1055,11 @@ class Response
         );
 
         return $this;
+    }
+
+    private function sanitize_header($value)
+    {
+        return str_replace(array("\r", "\n", "\0"), '', (string) $value);
     }
 
     /**
